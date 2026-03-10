@@ -18,6 +18,19 @@ RETURN THIS EXACT STRUCTURE (fill every visible field):
 {"patient_info":{"name":"","uhid":"","age":null,"sex":"","doctor_name":"","referred_by":"","facility_name":"","bill_date":"","prescription_no":""},"vitals":{"bp_systolic":null,"bp_diastolic":null,"spo2":"","pulse_rate":null,"weight":null},"clinical":{"physical_examination":"","recent_investigation":"","lifestyle_advice":[],"next_visit_date":""},"medications":[{"drug_name":"","route":"","dose":"","frequency":"","duration":"","remarks":""}],"signed_by":"","source_type":"","confidence_scores":{}}"""
 
 
+CHANDRA_MARKDOWN_PROMPT = """You are a precise medical OCR engine for Indian hospital documents.
+Extract ALL visible text from the image, preserving the original layout and structure as closely as possible.
+
+EXTRACTION RULES:
+1. Extract ALL printed and handwritten text accurately.
+2. Read dates, medication names, dosages, and patient details carefully.
+3. For tables (like medications), present each row clearly.
+4. If some handwriting is uncertain, append "(unclear)" to your best guess.
+5. Do NOT try to interpret or diagnose. Simply copy the text exactly as it appears.
+6. If the image is entirely blank, blurry, or contains no readable text, output the exact word "BLANK_PAGE" and stop generating immediately.
+7. Output raw text (markdown formatting is fine for headers and tables). Do not enforce any JSON schema.
+"""
+
 GEMINI_EXTRACTION_PROMPT = """You are an expert medical document data extractor specializing in Indian hospital prescriptions, both typed and handwritten.
 
 Your task: Extract all medical information and return a single valid JSON object.

@@ -17,7 +17,7 @@ import logging
 import fitz  # PyMuPDF
 from pathlib import Path
 from datetime import datetime, timezone
-from prompts.prompts import GEMINI_EXTRACTION_PROMPT, CHANDRA_OCR_PROMPT
+from prompts.prompts import GEMINI_EXTRACTION_PROMPT, CHANDRA_OCR_PROMPT, CHANDRA_MARKDOWN_PROMPT
 
 import httpx
 from dotenv import load_dotenv
@@ -273,7 +273,7 @@ async def _ocr_with_gemini_single(contents: bytes, content_type: str, api_key: s
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
 
-    async with httpx.AsyncClient(timeout=120.0) as client:
+    async with httpx.AsyncClient(timeout=300.0) as client:
         response = await client.post(
             url,
             json=request_body,
@@ -354,6 +354,7 @@ async def _ocr_with_kaggle_single(
     content_type: str,
     filename: str,
     kaggle_url: str,
+    prompt: str = CHANDRA_OCR_PROMPT
 ) -> dict:
     """Chandra OCR → structured JSON extraction."""
     mime_type = content_type if content_type != "image/jpg" else "image/jpeg"
@@ -372,17 +373,17 @@ async def _ocr_with_kaggle_single(
                     },
                     {
                         "type": "text",
-                        "text": CHANDRA_OCR_PROMPT,
+                        "text": prompt,
                     },
                 ],
             }
         ],
         "temperature": 0.0,   # deterministic for structured extraction
-        "max_tokens": 8192,
+        "max_tokens": 1500,   # Avoid infinite generation loops on blank pages
     }
 
     try:
-        async with httpx.AsyncClient(timeout=120.0) as client:
+        async with httpx.AsyncClient(timeout=300.0) as client:
             response = await client.post(
                 f"{kaggle_url}/v1/chat/completions",
                 json=request_body,
@@ -400,7 +401,12 @@ async def _ocr_with_kaggle_single(
 
         result = response.json()
         raw_text = result["choices"][0]["message"]["content"]
-        return _safe_parse_json(raw_text)
+        
+        # If the CHANDRA_OCR_PROMPT was used, it implies structured JSON was requested
+        if prompt == CHANDRA_OCR_PROMPT:
+            return _safe_parse_json(raw_text)
+        else:
+            return {"text": raw_text} # Return wrapped in dict to standardise output
 
     except httpx.TimeoutException:
         raise HTTPException(status_code=504, detail="OCR service timed out.")
@@ -409,7 +415,7 @@ async def _ocr_with_kaggle_single(
 
 
 
-async def _ocr_with_kaggle(contents: bytes, content_type: str, filename: str, kaggle_url: str, output_format: str):
+async def _ocr_with_kaggle(contents: bytes, content_type: str, filename: str, kaggle_url: str, output_format: str, prompt: str = CHANDRA_OCR_PROMPT):
     """OCR with Chandra. Converts PDFs to images first, then processes each page."""
     if content_type == "application/pdf":
         pages = _pdf_to_images(contents)
@@ -417,17 +423,21 @@ async def _ocr_with_kaggle(contents: bytes, content_type: str, filename: str, ka
 
         results = []
         for i, (img_bytes, img_type) in enumerate(pages):
-            page_result = await _ocr_with_kaggle_single(img_bytes, img_type, f"{filename}_page{i+1}.png", kaggle_url)
+            page_result = await _ocr_with_kaggle_single(img_bytes, img_type, f"{filename}_page{i+1}.png", kaggle_url, prompt=prompt)
             results.append(page_result)
 
         # Single page — return directly
         if len(results) == 1:
             return results[0]
 
-        # Multi-page — safely merge list fields
-        return _merge_ocr_results(results)
+        # Multi-page — safely merge list fields if it returned JSON data, otherwise just combine the text
+        if prompt == CHANDRA_OCR_PROMPT:
+            return _merge_ocr_results(results)
+        else:
+            combined_text = "\n\n".join(r.get("text", "") for r in results)
+            return {"text": combined_text}
     else:
-        return await _ocr_with_kaggle_single(contents, content_type, filename, kaggle_url)
+        return await _ocr_with_kaggle_single(contents, content_type, filename, kaggle_url, prompt=prompt)
 
 
 # ---------------------------------------------------------------------------
@@ -505,25 +515,20 @@ async def extract_text(
         if not cfg["gemini_api_key"]:
             raise HTTPException(status_code=503, detail="Gemini API key not configured. Set GEMINI_API_KEY in .env")
 
-        extracted_md = await _ocr_with_gemini(contents, file.content_type, file.filename, cfg["gemini_api_key"])
+        extracted_structured_data = await _ocr_with_gemini(contents, file.content_type, file.filename, cfg["gemini_api_key"])
         processing_time = round(time.time() - start_time, 2)
-        logger.info(f"[{request_id}] Gemini OCR complete in {processing_time}s")
-
-        # Structured extraction
-        structured = await structure_with_gemini(extracted_md, cfg["gemini_api_key"])
-        structuring_time = round(time.time() - start_time, 2)
-        logger.info(f"[{request_id}] Structured extraction complete in {structuring_time}s (total)")
+        logger.info(f"[{request_id}] Gemini OCR (single phase) complete in {processing_time}s")
 
         response_data = {
             "id": request_id,
             "filename": file.filename,
-            "text": extracted_md,
-            "markdown": extracted_md,
-            "structured_data": structured,
+            "text": "Extracted via Gemini", # Gemini directly extracts JSON, no raw text available
+            "markdown": "Extracted via Gemini",
+            "structured_data": extracted_structured_data,
             "confidence": None,
             "pages": 1,
             "language": "auto",
-            "processing_time": structuring_time,
+            "processing_time": processing_time,
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
         _save_output_to_file(request_id, file.filename, response_data)
@@ -533,26 +538,47 @@ async def extract_text(
         if not cfg["kaggle_url"]:
             raise HTTPException(status_code=503, detail="Kaggle OCR URL not configured. Set KAGGLE_OCR_URL in .env")
 
-
-        extracted_md = await _ocr_with_kaggle(contents, file.content_type, file.filename, cfg["kaggle_url"], output_format)
+        extracted_structured_data = await _ocr_with_kaggle(contents, file.content_type, file.filename, cfg["kaggle_url"], output_format, prompt=CHANDRA_OCR_PROMPT)
         processing_time = round(time.time() - start_time, 2)
-        logger.info(f"[{request_id}] Chandra OCR complete in {processing_time}s")
-
-        # Structured extraction (uses Gemini even when OCR engine is Chandra)
-        structured = None
-        if cfg["gemini_api_key"]:
-            structured = await structure_with_gemini(extracted_md, cfg["gemini_api_key"])
-            structuring_time = round(time.time() - start_time, 2)
-            logger.info(f"[{request_id}] Structured extraction complete in {structuring_time}s (total)")
-        else:
-            structuring_time = processing_time
-            logger.warning(f"[{request_id}] Skipping structured extraction — no GEMINI_API_KEY")
+        logger.info(f"[{request_id}] Chandra OCR (single phase) complete in {processing_time}s")
 
         response_data = {
             "id": request_id,
             "filename": file.filename,
-            "text": extracted_md,
-            "markdown": extracted_md,
+            "text": "Extracted via Chandra JSON", # Chandra directly extracts JSON
+            "markdown": "Extracted via Chandra JSON",
+            "structured_data": extracted_structured_data,
+            "confidence": None,
+            "pages": 1,
+            "language": "auto",
+            "processing_time": processing_time,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+        _save_output_to_file(request_id, file.filename, response_data)
+        return JSONResponse(content=response_data)
+        
+    elif engine == "two_phase":
+        if not cfg["kaggle_url"]:
+            raise HTTPException(status_code=503, detail="Kaggle OCR URL not configured. Set KAGGLE_OCR_URL in .env")
+        if not cfg["gemini_api_key"]:
+            raise HTTPException(status_code=503, detail="Gemini API key not configured. Set GEMINI_API_KEY in .env for two_phase mode.")
+
+        # Phase 1: Chandra Raw OCR
+        chandra_result = await _ocr_with_kaggle(contents, file.content_type, file.filename, cfg["kaggle_url"], output_format, prompt=CHANDRA_MARKDOWN_PROMPT)
+        extracted_text = chandra_result.get("text", "")
+        ocr_time = round(time.time() - start_time, 2)
+        logger.info(f"[{request_id}] Chandra OCR (Phase 1) complete in {ocr_time}s")
+
+        # Phase 2: Gemini Structuring
+        structured = await structure_with_gemini(extracted_text, cfg["gemini_api_key"])
+        structuring_time = round(time.time() - start_time, 2)
+        logger.info(f"[{request_id}] Gemini Structured extraction (Phase 2) complete in {structuring_time}s (total)")
+
+        response_data = {
+            "id": request_id,
+            "filename": file.filename,
+            "text": extracted_text,
+            "markdown": extracted_text,
             "structured_data": structured,
             "confidence": None,
             "pages": 1,
