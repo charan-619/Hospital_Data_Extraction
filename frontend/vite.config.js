@@ -12,6 +12,10 @@ export default defineConfig({
         timeout: 300000,       // 5 min — OCR + structuring can be slow
         proxyTimeout: 300000,
       },
+      '/uploads': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
     },
   },
 })

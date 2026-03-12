@@ -15,9 +15,13 @@ const TABS = [
     { id: 'json', label: 'JSON', icon: Code },
 ]
 
-export default function ResultsPanel({ result, onNewUpload, showToast }) {
+export default function ResultsPanel({ result, onNewUpload, onSaveEdits, showToast }) {
     const hasStructured = !!result.structured_data
     const [activeTab, setActiveTab] = useState(hasStructured ? 'structured' : 'rendered')
+    
+    // We keep a local copy of structured data being edited
+    const [editedData, setEditedData] = useState(result.structured_data || null)
+    const [isSaving, setIsSaving] = useState(false)
 
     // Safely derive a plain string for copy/download/render/raw tabs.
     // If the API returned JSON (structured), fall back to stringifying it.
@@ -51,11 +55,60 @@ export default function ResultsPanel({ result, onNewUpload, showToast }) {
         showToast('File downloaded!', '↓')
     }
 
+    const handleSaveAndExport = async () => {
+        setIsSaving(true)
+        try {
+            // 1. Save local edits to the parent state (history)
+            onSaveEdits(editedData)
+            
+            // 2. Fetch the PDF from the backend
+            const response = await fetch('/api/export-pdf', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(editedData),
+            })
+
+            if (!response.ok) {
+                const errData = await response.json().catch(() => ({}))
+                throw new Error(errData.detail || 'Failed to generate PDF')
+            }
+
+            // Verify content type to avoid downloading error messages as PDFs
+            const contentType = response.headers.get('content-type')
+            if (!contentType || !contentType.includes('application/pdf')) {
+                const text = await response.text()
+                console.error('Server error response:', text)
+                throw new Error('Invalid response from server. Check console for details.')
+            }
+
+            const blob = await response.blob()
+            const url = window.URL.createObjectURL(blob)
+            const a = document.createElement('a')
+            a.href = url
+            const filename = `Medical_Record_${editedData.patient_name || 'Export'}.pdf`
+            a.download = filename.replace(/[<>:"/\\|?*]/g, '_') // basic sanitization
+            document.body.appendChild(a)
+            a.click()
+            window.URL.revokeObjectURL(url)
+            document.body.removeChild(a)
+
+            showToast('PDF Exported!', '↓')
+            
+        } catch(err) {
+            console.error(err)
+            showToast('Export failed', 'x')
+        } finally {
+            setIsSaving(false)
+        }
+    }
+
     // Filter tabs: only show Structured tab if data exists
     const visibleTabs = hasStructured ? TABS : TABS.filter(t => t.id !== 'structured')
 
     return (
-        <div className="results-panel">
+        <div className="results-panel" style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
             {/* Header */}
             <div className="results-header">
                 <div className="results-header-left">
@@ -101,6 +154,16 @@ export default function ResultsPanel({ result, onNewUpload, showToast }) {
                         <ArrowLeft size={14} />
                         New Upload
                     </button>
+                    {activeTab === 'structured' && hasStructured && (
+                        <button 
+                            className="btn btn-primary btn-sm"
+                            onClick={handleSaveAndExport}
+                            disabled={isSaving}
+                            style={{ marginLeft: 8 }}
+                        >
+                            {isSaving ? 'Exporting...' : 'Save & Export PDF'}
+                        </button>
+                    )}
                 </div>
             </div>
 
@@ -122,9 +185,12 @@ export default function ResultsPanel({ result, onNewUpload, showToast }) {
             </div>
 
             {/* Body */}
-            <div className="results-body">
+            <div className="results-body" style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
                 {activeTab === 'structured' && hasStructured && (
-                    <StructuredView data={result.structured_data} />
+                    <StructuredView 
+                        data={editedData} 
+                        onChange={setEditedData}
+                    />
                 )}
 
                 {activeTab === 'rendered' && (

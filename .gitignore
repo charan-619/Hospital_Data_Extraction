@@ -47,3 +47,4 @@ yarn-error.log*
 
 backend/Data
 backend/output_files
+backend/uploads

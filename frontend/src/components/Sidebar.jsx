@@ -1,5 +1,4 @@
-import React from 'react'
-import { Clock, FileText, Trash2 } from 'lucide-react'
+import { Clock, FileText, Trash2, ChevronLeft, ChevronRight } from 'lucide-react'
 
 function formatTime(isoString) {
     const d = new Date(isoString)
@@ -19,28 +18,37 @@ function formatSize(bytes) {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-export default function Sidebar({ history, activeId, onSelect, onClear }) {
+export default function Sidebar({ history, activeId, onSelect, onClear, isCollapsed, onToggle }) {
     return (
-        <aside className="sidebar">
+        <aside className={`sidebar ${isCollapsed ? 'collapsed' : ''}`}>
             <div className="sidebar-header">
-                <div className="sidebar-title">
-                    <span>History</span>
-                    {history.length > 0 && (
-                        <span className="sidebar-count">{history.length}</span>
-                    )}
-                </div>
+                {!isCollapsed && (
+                    <div className="sidebar-title">
+                        <span>History</span>
+                        {history.length > 0 && (
+                            <span className="sidebar-count">{history.length}</span>
+                        )}
+                    </div>
+                )}
+                <button className="sidebar-toggle-btn" onClick={onToggle} title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}>
+                    {isCollapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+                </button>
             </div>
 
             <div className="sidebar-list">
                 {history.length === 0 ? (
                     <div className="sidebar-empty">
                         <div className="sidebar-empty-icon">
-                            <FileText size={32} />
+                            <FileText size={isCollapsed ? 20 : 32} />
                         </div>
-                        <div>No documents processed yet</div>
-                        <div style={{ marginTop: 4, fontSize: 12 }}>
-                            Upload a document to get started
-                        </div>
+                        {!isCollapsed && (
+                            <>
+                                <div>No documents processed yet</div>
+                                <div style={{ marginTop: 4, fontSize: 12 }}>
+                                    Upload a document to get started
+                                </div>
+                            </>
+                        )}
                     </div>
                 ) : (
                     history.map(item => (
@@ -48,26 +56,34 @@ export default function Sidebar({ history, activeId, onSelect, onClear }) {
                             key={item.id}
                             className={`sidebar-item ${activeId === item.id ? 'active' : ''}`}
                             onClick={() => onSelect(item)}
+                            title={isCollapsed ? item.filename : ''}
                         >
-                            <div className="sidebar-item-name">{item.filename}</div>
-                            <div className="sidebar-item-meta">
-                                <span className="sidebar-item-time">
-                                    <Clock size={10} />
-                                    {formatTime(item.uploadedAt)}
-                                </span>
-                                {item.processing_time && (
-                                    <span>{item.processing_time}s</span>
-                                )}
-                                {item.pages && (
-                                    <span>{item.pages} {item.pages > 1 ? 'pages' : 'page'}</span>
-                                )}
+                            <div className="sidebar-item-icon">
+                                <FileText size={isCollapsed ? 20 : 16} />
                             </div>
+                            {!isCollapsed && (
+                                <div className="sidebar-item-content">
+                                    <div className="sidebar-item-name">{item.filename}</div>
+                                    <div className="sidebar-item-meta">
+                                        <span className="sidebar-item-time">
+                                            <Clock size={10} />
+                                            {formatTime(item.uploadedAt)}
+                                        </span>
+                                        {item.processing_time && (
+                                            <span>{item.processing_time}s</span>
+                                        )}
+                                        {item.pages && (
+                                            <span>{item.pages} {item.pages > 1 ? 'pages' : 'page'}</span>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     ))
                 )}
             </div>
 
-            {history.length > 0 && (
+            {history.length > 0 && !isCollapsed && (
                 <div className="sidebar-footer">
                     <button className="sidebar-clear-btn" onClick={onClear}>
                         <Trash2 size={12} />
