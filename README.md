@@ -1,250 +1,130 @@
-# 🏥 Medical Document OCR Backend
+# 🏥 Chandra OCR — Medical Document Extraction
 
-A **production-grade, model-agnostic** backend for extracting structured data from medical prescriptions and hospital documents. Works with **any** OpenAI-compatible vision model or Google Gemini — swap models by editing `.env`, no code changes needed.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://www.python.org/)
+[![React](https://img.shields.io/badge/Frontend-React-61dafb.svg)](https://reactjs.org/)
 
----
-
-## ✨ Features
-
-- **Model-agnostic** — Kaggle/ngrok, Groq, GitHub Models, local llama.cpp, Gemini, or any OpenAI-compatible API
-- **Two pipeline modes** — single-phase (image → JSON) or two-phase (image → text → JSON)
-- **Multi-page PDF** support with automatic page splitting and result merging
-- **Hot-reload config** — change `.env` without restarting the server
-- **Structured extraction** with Pydantic validation and per-field confidence scores
-- **React frontend** included for document upload and visualization
+A **production-grade, model-agnostic** system for extracting structured data from medical prescriptions and hospital documents. Chandra OCR bridges the gap between raw medical images and high-fidelity structured data, supporting multiple vision models and professional PDF exports.
 
 ---
 
-## 📁 Project Structure
+## ✨ Key Features
 
-```
-├── .env                        # Configuration (providers, models, keys)
-├── .env.example                # Documented config template
+*   **Model-Agnostic Engine** — Support for Google Gemini, OpenAI-compatible APIs, Groq, local llama.cpp, and more.
+*   **Intelligent Pipelines**
+    *   **Single-Phase**: Direct Image → JSON via high-end vision models.
+    *   **Two-Phase**: Image → Text (Vision) followed by Text → JSON (LLM) for precise structuring.
+*   **Professional PDF Export** — Server-side PDF generation using **ReportLab** for pixel-perfect medical reports.
+*   **Multi-Page Support** — Handles complex PDFs and multi-page images with automatic merging.
+*   **Vibrant UI** — Modern React-based dashboard with real-time editing and side-by-side document comparison.
+*   **Pydantic Validation** — Every extraction is validated against a strict medical schema with confidence scores.
+
+---
+
+## 📁 Project Architecture
+
+```text
+├── backend/                  # Python FastAPI Service
+│   ├── services/             # Core logic (OCR, Structurer, PDF Export)
+│   ├── prompts/              # Optimized model-agnostic templates
+│   ├── models/               # Pydantic schemas (MedicalRecord, Vitals, etc.)
+│   └── requirements.txt      # Backend dependencies
 │
-├── backend/
-│   ├── main.py                 # FastAPI app — routes only (~200 lines)
-│   ├── config.py               # Typed configuration from .env
-│   │
-│   ├── services/               # Business logic layer
-│   │   ├── llm_client.py       # Generic async LLM client (OpenAI + Gemini)
-│   │   ├── ocr_pipeline.py     # Pipeline orchestration (single/two-phase)
-│   │   ├── structurer.py       # Text → structured JSON via LLM
-│   │   └── pdf_service.py      # PDF → images conversion
-│   │
-│   ├── models/
-│   │   └── schemas.py          # Pydantic data models (MedicalRecord, etc.)
-│   │
-│   ├── prompts/
-│   │   └── templates.py        # Model-agnostic prompt templates
-│   │
-│   ├── utils/
-│   │   └── helpers.py          # JSON parsing, result merging, file I/O
-│   │
-│   └── requirements.txt
+├── frontend/                 # React + Vite Application
+│   ├── src/components/       # UI Components (Results Panel, OCR Viewer)
+│   └── index.css             # High-performance, tailored animations/styles
 │
-└── frontend/                   # React + Vite UI
-    └── src/
+└── .env                      # Global configuration (providers, keys, modes)
 ```
 
 ---
 
-## 🔧 How It Works
+## 🔧 Technical Stack
 
-```
-┌─────────────────────────────────────────────────────────┐
-│                    .env Configuration                    │
-│  PIPELINE_MODE  │  OCR_*  (Vision Model)  │  LLM_*     │
-└────────┬────────┴────────────┬─────────────┴────┬───────┘
-         │                     │                  │
-    ┌────▼────┐         ┌──────▼──────┐     ┌─────▼─────┐
-    │ config  │         │ llm_client  │     │ llm_client│
-    │  .py    │         │ (vision)    │     │  (text)   │
-    └────┬────┘         └──────┬──────┘     └─────┬─────┘
-         │                     │                  │
-    ┌────▼─────────────────────▼──────────────────▼─────┐
-    │              services/ocr_pipeline.py              │
-    │                                                    │
-    │  single_phase: image ──► Vision LLM ──► JSON      │
-    │  two_phase:    image ──► Vision LLM ──► text      │
-    │                          text  ──► Text LLM ──► JSON│
-    └────────────────────────────┬───────────────────────┘
-                                 │
-    ┌────────────────────────────▼───────────────────────┐
-    │                   main.py (FastAPI)                 │
-    │            POST /api/ocr  │  GET /api/health       │
-    └────────────────────────────────────────────────────┘
-```
-
-### Pipeline Modes
-
-| Mode | How it works | Best for |
-|------|-------------|----------|
-| `single_phase` | Vision model extracts structured JSON directly from the image | Fast, good models (Gemini, GPT-4o) |
-| `two_phase` | Vision model extracts raw text, then a text LLM structures it | Weaker vision models + strong text LLM |
-| `mock` | Returns sample data without calling any API | Frontend development & testing |
+| Category | Technologies |
+|----------|--------------|
+| **Backend** | Python, FastAPI, Pydantic, ReportLab, io (Streaming) |
+| **Frontend** | React, Vite, Lucide-React, CSS3 (Custom Design System) |
+| **Logic** | Asynchronous execution, Two-Phase LLM Pipeline |
+| **OCR/AI** | Gemini 1.5/2.0, OpenAI-compatible Vision Models |
 
 ---
 
-## 🚀 Quick Start
+## 🚀 Getting Started
 
-### 1. Install dependencies
+### 1. Backend Setup (Python 3.10+)
 
 ```bash
+# Navigate to backend
 cd backend
+
+# Create & activate virtual environment
+python -m venv venv
+source venv/bin/activate  # On Windows: .\venv\Scripts\activate
+
+# Install dependencies
 pip install -r requirements.txt
-```
 
-### 2. Configure `.env`
-
-Copy the example and edit with your settings:
-
-```bash
+# Configure Environment
 cp .env.example .env
+# Edit .env with your Google Gemini or OpenAI API keys
 ```
 
-### 3. Start the server
+### 2. Frontend Setup (Node 16+)
 
 ```bash
-cd backend
-python main.py
-# or
-uvicorn main:app --host 0.0.0.0 --port 8000 --reload
-```
-
-### 4. Start the frontend (optional)
-
-```bash
+# Navigate to frontend
 cd frontend
+
+# Install dependencies
 npm install
+
+# Start development server
 npm run dev
 ```
 
----
-
-## ⚙️ Configuration
-
-All configuration is via environment variables in `.env`:
-
-### Pipeline
-
-| Variable | Values | Description |
-|----------|--------|-------------|
-| `PIPELINE_MODE` | `single_phase`, `two_phase`, `mock` | Processing pipeline to use |
-| `MOCK_OCR` | `true` / `false` | Force mock mode regardless of pipeline |
-
-### OCR (Vision Model)
-
-| Variable | Example | Description |
-|----------|---------|-------------|
-| `OCR_PROVIDER` | `openai` or `gemini` | API protocol to use |
-| `OCR_API_BASE_URL` | `https://your-url.ngrok-free.dev` | Base URL (not needed for Gemini) |
-| `OCR_MODEL_NAME` | `chandra-ocr` | Model identifier |
-| `OCR_API_KEY` | `sk-...` or `gsk_...` | API key (if required) |
-| `OCR_TEMPERATURE` | `0.1` | Sampling temperature |
-| `OCR_MAX_TOKENS` | `4096` | Maximum output tokens |
-| `OCR_TIMEOUT` | `300.0` | Request timeout (seconds) |
-
-### LLM (Text Structuring — used in `two_phase` mode)
-
-Same variables as OCR but prefixed with `LLM_` instead of `OCR_`.
+### 3. Running the App
+- Start the backend: `uvicorn main:app --port 8000 --reload`
+- Open the frontend: [http://localhost:5173](http://localhost:5173)
 
 ---
 
-## 🔌 Provider Examples
+## ⚙️ Configuration (.env)
 
-### Kaggle/ngrok (Chandra OCR)
-```env
-OCR_PROVIDER=openai
-OCR_API_BASE_URL=https://your-url.ngrok-free.dev
-OCR_MODEL_NAME=chandra-ocr
-```
-
-### Groq Cloud
-```env
-OCR_PROVIDER=openai
-OCR_API_BASE_URL=https://api.groq.com/openai/v1
-OCR_MODEL_NAME=meta-llama/llama-4-scout-17b-16e-instruct
-OCR_API_KEY=gsk_your_key_here
-```
-
-### Google Gemini (native)
-```env
-OCR_PROVIDER=gemini
-OCR_MODEL_NAME=gemini-2.5-flash
-OCR_API_KEY=your-gemini-key
-```
-
-### GitHub Models
-```env
-OCR_PROVIDER=openai
-OCR_API_BASE_URL=https://models.github.ai/inference
-OCR_MODEL_NAME=openai/gpt-4o
-OCR_API_KEY=your-github-token
-```
-
-### Local llama.cpp
-```env
-OCR_PROVIDER=openai
-OCR_API_BASE_URL=http://localhost:8080
-OCR_MODEL_NAME=
-```
+| Variable | Description |
+|----------|-------------|
+| `PIPELINE_MODE` | `single_phase` (Direct) \| `two_phase` (Vision+Text) \| `mock` (Testing) |
+| `OCR_PROVIDER` | `gemini` or `openai` |
+| `OCR_MODEL_NAME` | The model identifier (e.g., `gemini-2.0-flash-exp`) |
+| `LLM_PROVIDER` | Provider for text structuring (used in `two_phase`) |
 
 ---
 
 ## 📡 API Reference
 
-### `GET /api/health`
-
-Returns current configuration and server status.
-
-```json
-{
-  "status": "healthy",
-  "pipeline_mode": "two_phase",
-  "ocr_provider": "openai",
-  "ocr_model": "chandra-ocr",
-  "llm_provider": "gemini",
-  "llm_model": "gemini-2.5-flash"
-}
-```
-
 ### `POST /api/ocr`
+Extracts structured data from an uploaded file.
+- **Request**: `multipart/form-data` with a `file` field.
+- **Response**: JSON object containing `structured_data`, `extracted_text`, and `pages`.
 
-Upload a document (image or PDF) and get structured medical data.
+### `POST /api/export-pdf`
+Generates a professional medical PDF report.
+- **Request**: JSON body with medical data.
+- **Response**: Binary binary stream (`application/pdf`).
 
-**Request:** `multipart/form-data` with `file` field
-
-**Response:**
-```json
-{
-  "id": "a1b2c3d4",
-  "filename": "prescription.pdf",
-  "text": "raw extracted text...",
-  "markdown": "formatted text...",
-  "structured_data": {
-    "patient_info": { "name": "...", "uhid": "..." },
-    "vitals": { "bp_systolic": 110, "weight": 64.0 },
-    "medications": [{ "drug_name": "...", "dose": "1 Tab" }],
-    "confidence_scores": { "patient_info.name": 0.95 }
-  },
-  "processing_time": 3.42
-}
-```
+### `GET /api/health`
+Checks system status and active providers.
 
 ---
 
-## 🏗️ Architecture Decisions
+## 🏗️ Core Decisions
 
-| Decision | Rationale |
-|----------|-----------|
-| **Provider dispatch in `llm_client`** | Single module handles all provider differences; new providers = zero code changes |
-| **Pipeline in `ocr_pipeline`** | Orchestration logic isolated from routes; easy to add new pipeline modes |
-| **Hot-reload `.env`** | Config re-read per request — change models without server restart |
-| **Pydantic validation** | Structured output validated against schema before returning to frontend |
-| **`utils/helpers.py`** | Pure functions (no state) for JSON parsing/merging — easily testable |
+- **Server-Side PDF Generation**: Moved from frontend captures to `ReportLab` for consistent layout and Unicode character support (e.g., medical symbols).
+- **Two-Phase Structuring**: Implemented to allow using fast vision models for OCR and powerful text models for complex logic.
+- **Design System**: A custom "pitch-black" palette with neon accents and high-performance glassmorphism for a premium feel.
 
 ---
 
 ## 📝 License
 
-MIT
+Distributed under the **MIT License**.

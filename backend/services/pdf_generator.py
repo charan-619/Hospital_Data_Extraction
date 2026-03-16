@@ -91,7 +91,7 @@ def generate_medical_pdf(data: dict) -> bytes:
     elements = []
 
     # --- Header ---
-    elements.append(Paragraph("TRUST", title_style))
+    elements.append(Paragraph("XYZ", title_style))
     elements.append(Paragraph("H E A L T H C A R E", subtitle_style))
     elements.append(HRFlowable(width="100%", thickness=1, color=colors.black))
     elements.append(Spacer(1, 15))

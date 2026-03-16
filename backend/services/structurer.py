@@ -151,6 +151,8 @@ async def structure_with_llm(ocr_text: str, config: LLMConfig) -> dict | None:
         
         parsed = json_repair.loads(raw_json)
 
+        logger.info("Parsed structured data: %s", parsed)
+
         # Flatten nested LLM output → flat Pydantic schema
         flattened = _flatten_llm_output(parsed)
         

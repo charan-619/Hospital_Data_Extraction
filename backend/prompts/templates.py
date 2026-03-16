@@ -158,23 +158,55 @@ _SCHEMA_DESCRIPTION = """{
 
 
 def build_structuring_prompt(ocr_text: str) -> str:
-    """Build the prompt for phase-2: raw OCR text → structured JSON."""
-    return f"""You are a precise medical document data extractor. Given the following OCR-extracted text from a medical record/prescription, extract ALL available information into a structured JSON object.
+    return f"""
+You are an expert medical prescription data extractor.
 
-IMPORTANT RULES:
-1. Output ONLY valid JSON — no markdown, no code fences, no explanations.
-2. Use null for any field that is not present in the text.
-3. Extract ALL medications into the medications array, preserving serial numbers.
-4. Keep values exactly as they appear in the source text (do not convert units or reformat dates).
-5. For lifestyle_advice, put each advice item as a separate string in the array.
-6. If vitals section exists, extract each vital sign value.
-7. Preserve the "confidence_scores", "signed_by", and "source_type" fields exactly as they exist in the OCR source.
+Your task is to convert the OCR text of a medical document into a COMPLETE structured JSON record.
+
+CRITICAL RULES:
+1. Output ONLY valid JSON. Do not include markdown, explanations, or code fences.
+2. The JSON MUST contain ALL sections defined in the schema.
+3. Do NOT stop after partial extraction.
+4. If a field is missing in the OCR text, return null.
+5. Do NOT summarize or interpret medical content. Copy values exactly as written.
+6. Extract medications even if formatting is messy or spread across multiple lines.
+7. If a medication row spans multiple lines, combine them logically.
+8. Preserve serial numbers for medications if present (①, ②, 1., etc.).
+9. Lifestyle advice should be returned as separate items in the array.
+10. If multiple investigations or lab values appear, include them fully in recent_investigation as written.
+
+MEDICATION EXTRACTION GUIDE:
+
+Example OCR text:
+① 1. ROZA GOLD 20 1
+0 9pm
+
+Should produce something like:
+{{
+ "sr_no": 1,
+ "drug_name": "ROZA GOLD 20",
+ "dose": "1",
+ "frequency": "9pm"
+}}
+
+If some fields cannot be determined, set them to null.
 
 OUTPUT JSON SCHEMA:
 {_SCHEMA_DESCRIPTION}
+
+IMPORTANT:
+Return the FULL JSON structure including:
+patient_info
+vitals
+clinical
+medications
+signed_by
+source_type
+confidence_scores
 
 --- OCR TEXT START ---
 {ocr_text}
 --- OCR TEXT END ---
 
-Output the JSON now:"""
+Generate the complete JSON now.
+"""
